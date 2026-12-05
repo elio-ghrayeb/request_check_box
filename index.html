@@ -56,6 +56,15 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
 .note{text-align:center;color:var(--muted);padding:32px 12px;border:1px dashed var(--line);border-radius:14px}
 .err{color:var(--danger);font-size:14px;margin:8px 0 0}
 .setup{background:var(--card);border:1px solid var(--danger);border-radius:14px;padding:16px;margin-bottom:16px}
+.login{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:8px}
+.login h2{margin:0 0 4px;font-size:20px}
+.login p{margin:0 0 12px;color:var(--muted);font-size:14px}
+.login input[type=text]{width:100%;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--bg);font-size:16px}
+.login input[type=text]:focus{outline:2px solid var(--accent);outline-offset:1px}
+.remember{display:flex;gap:10px;align-items:center;margin:12px 0 14px;font-size:15px;cursor:pointer}
+.remember input{width:20px;height:20px;margin:0}
+.who{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:-8px 0 14px;font-size:14px;color:var(--muted)}
+.by{color:var(--text)}
 @media (max-width:600px){
   main{padding:16px 12px 48px}
   h1{font-size:24px}
@@ -77,6 +86,18 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
 <main>
   <h1>Requests</h1>
   <p class="sub">Everyone sees the same list.</p>
+
+  <div class="login" id="login" hidden>
+    <h2>Who are you?</h2>
+    <p>Type your name so everyone can see who made each request.</p>
+    <input type="text" id="nameIn" maxlength="40" placeholder="Your name" autocomplete="given-name" aria-label="Your name">
+    <label class="remember"><input type="checkbox" id="remember"> Remember me</label>
+    <button class="btn block" id="loginBtn" type="button">Continue</button>
+    <p class="err" id="loginErr" hidden></p>
+  </div>
+
+  <div id="app" hidden>
+  <p class="who">Signed in as <strong id="whoName"></strong> · <button class="link" id="switch" type="button">Change name</button></p>
 
   <div class="setup" id="setup" hidden>
     <strong>Setup needed.</strong> Open <code>index.html</code> and paste your Supabase Project URL and key at the top of the script (the two lines that say PASTE).
@@ -108,6 +129,7 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
 
   <div id="status" class="note">Loading…</div>
   <div class="list" id="list"></div>
+  </div>
 </main>
 
 <script>
@@ -118,7 +140,7 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
   // ================================================================================
 
   var configured = SUPABASE_URL.indexOf('https://') === 0 && SUPABASE_KEY.indexOf('PASTE') !== 0;
-  var items = [], filter = 'all', sort = 'new', day = '', loaded = false, confirmId = null;
+  var user = '', items = [], filter = 'all', sort = 'new', day = '', loaded = false, confirmId = null;
   var busy = {}, pending = 0;
   var $ = function(id){ return document.getElementById(id); };
   var listEl = $('list'), statusEl = $('status');
@@ -151,7 +173,7 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
       var rows = await api('GET', '?select=*&order=created_at.desc&limit=1000');
       if(pending > 0) return;
       items = rows.map(function(r){
-        return {id: r.id, text: String(r.text || ''), done: !!r.done,
+        return {id: r.id, text: String(r.text || ''), author: String(r.author || ''), done: !!r.done,
                 createdAt: Date.parse(r.created_at) || 0,
                 doneAt: r.done_at ? Date.parse(r.done_at) : 0};
       });
@@ -196,6 +218,10 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
     var body = document.createElement('div'); body.className = 'body';
     var p = document.createElement('p'); p.className = 'txt'; p.textContent = it.text;
     var meta = document.createElement('div'); meta.className = 'meta';
+    if(it.author){
+      var a = document.createElement('strong'); a.className = 'by'; a.textContent = it.author;
+      meta.appendChild(a);
+    }
     var d = document.createElement('span'); d.textContent = fmt(it.createdAt);
     meta.appendChild(d);
     if(it.done && it.doneAt){
@@ -255,10 +281,10 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
     if(!text){ showErr('Please write a description first.'); return; }
     saving = true; pending++; $('save').disabled = true; showErr('');
     try {
-      var rows = await api('POST', '', {text: text});
+      var rows = await api('POST', '', {text: text, author: user});
       var r = rows && rows[0];
       if(r){
-        items.push({id: r.id, text: String(r.text), done: false, createdAt: Date.parse(r.created_at) || Date.now(), doneAt: 0});
+        items.push({id: r.id, text: String(r.text), author: String(r.author || user), done: false, createdAt: Date.parse(r.created_at) || Date.now(), doneAt: 0});
         loaded = true; render();
       }
       closeComposer();
@@ -289,14 +315,54 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
     day = ''; $('day').value = ''; $('clearDay').hidden = true; render();
   });
 
-  // start
-  if(!configured){
-    $('setup').hidden = false; $('addWrap').hidden = true; setStatus('');
-    return;
+  // sign in (name only)
+  var NAME_KEY = 'requests_name', started = false;
+  function getSaved(){
+    try { return localStorage.getItem(NAME_KEY) || sessionStorage.getItem(NAME_KEY) || ''; }
+    catch(e){ return ''; }
   }
-  load();
-  setInterval(function(){ if(!document.hidden) load(); }, 5000);
-  document.addEventListener('visibilitychange', function(){ if(!document.hidden) load(); });
+  function saveName(n, remember){
+    try {
+      localStorage.removeItem(NAME_KEY); sessionStorage.removeItem(NAME_KEY);
+      (remember ? localStorage : sessionStorage).setItem(NAME_KEY, n);
+    } catch(e){}
+  }
+  function forgetName(){
+    try { localStorage.removeItem(NAME_KEY); sessionStorage.removeItem(NAME_KEY); } catch(e){}
+  }
+  function showLogin(){
+    $('app').hidden = true; $('login').hidden = false; $('nameIn').focus();
+  }
+  function startApp(){
+    $('login').hidden = true; $('app').hidden = false;
+    $('whoName').textContent = user;
+    if(!configured){
+      $('setup').hidden = false; $('addWrap').hidden = true; setStatus('');
+      return;
+    }
+    load();
+    if(started) return;
+    started = true;
+    setInterval(function(){ if(!document.hidden) load(); }, 5000);
+    document.addEventListener('visibilitychange', function(){ if(!document.hidden) load(); });
+  }
+  function doLogin(){
+    var n = $('nameIn').value.replace(/\s+/g, ' ').trim();
+    var e = $('loginErr');
+    if(!n){ e.textContent = 'Please type your name.'; e.hidden = false; return; }
+    e.hidden = true;
+    user = n; saveName(n, $('remember').checked); startApp();
+  }
+  $('loginBtn').addEventListener('click', doLogin);
+  $('nameIn').addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); doLogin(); } });
+  $('switch').addEventListener('click', function(){
+    forgetName(); user = ''; $('nameIn').value = ''; $('remember').checked = false;
+    closeComposer(); showLogin();
+  });
+
+  // start
+  user = getSaved();
+  if(user) startApp(); else showLogin();
 })();
 </script>
 </body>

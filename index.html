@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Requests</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E📝%3C/text%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#f5f5f7; --card:#ffffff; --text:#1d1d1f; --muted:#6e6e73; --line:#e3e3e8;
+  --accent:#2563eb; --accent-text:#ffffff; --done:#16a34a; --done-bg:#f0fdf4; --danger:#dc2626;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    color-scheme:dark;
+    --bg:#111113; --card:#1c1c1f; --text:#f2f2f4; --muted:#9a9aa2; --line:#2e2e33;
+    --accent:#4f8bff; --accent-text:#0b0b0d; --done:#4ade80; --done-bg:#14231a; --danger:#f87171;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:640px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:28px;margin:8px 0 4px}
+.sub{color:var(--muted);margin:0 0 20px;font-size:14px}
+button,select,textarea,input{font:inherit;color:inherit}
+.btn{border:0;border-radius:12px;padding:12px 18px;font-weight:600;cursor:pointer;background:var(--accent);color:var(--accent-text)}
+.btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
+.btn.block{width:100%;font-size:17px;padding:14px}
+.btn:disabled{opacity:.5;cursor:default}
+.composer{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:12px}
+textarea{width:100%;min-height:90px;resize:vertical;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg)}
+textarea:focus,select:focus,input[type=date]:focus{outline:2px solid var(--accent);outline-offset:1px}
+.row{display:flex;gap:8px;margin-top:10px;justify-content:flex-end}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:22px 0 12px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 14px;cursor:pointer;font-size:14px}
+.tab[aria-pressed="true"]{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+select{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:7px 10px;font-size:14px}
+.datebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 14px;font-size:14px;color:var(--muted)}
+input[type=date]{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:10px;padding:7px 10px;font-size:14px}
+.list{display:flex;flex-direction:column;gap:12px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;gap:12px;align-items:flex-start}
+.item.done{background:var(--done-bg);border-color:var(--done)}
+.item.done .txt{text-decoration:line-through;color:var(--muted)}
+.chk{width:26px;height:26px;flex:none;border-radius:8px;border:2px solid var(--line);background:var(--bg);cursor:pointer;display:grid;place-items:center;padding:0;margin-top:1px}
+.item.done .chk{background:var(--done);border-color:var(--done);color:var(--accent-text)}
+.chk svg{width:16px;height:16px;display:none}
+.item.done .chk svg{display:block}
+.body{flex:1;min-width:0}
+.txt{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px;color:var(--muted);font-size:12.5px}
+.link{background:none;border:0;padding:0;color:var(--muted);cursor:pointer;font-size:12.5px;text-decoration:underline}
+.link.danger{color:var(--danger)}
+.note{text-align:center;color:var(--muted);padding:32px 12px;border:1px dashed var(--line);border-radius:14px}
+.err{color:var(--danger);font-size:14px;margin:8px 0 0}
+.setup{background:var(--card);border:1px solid var(--danger);border-radius:14px;padding:16px;margin-bottom:16px}
+@media (max-width:600px){
+  main{padding:16px 12px 48px}
+  h1{font-size:24px}
+  textarea,select,input[type=date]{font-size:16px}
+  .bar{flex-direction:column;align-items:stretch}
+  .tabs{display:grid;grid-template-columns:repeat(3,1fr)}
+  .tab{padding:10px 6px;text-align:center}
+  select{padding:10px}
+  .datebar{flex-direction:column;align-items:stretch}
+  input[type=date]{width:100%;padding:10px}
+  .chk{width:34px;height:34px}
+  .chk svg{width:20px;height:20px}
+  .link{font-size:14px;padding:8px 6px}
+  .row .btn{flex:1}
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>Requests</h1>
+  <p class="sub">Everyone sees the same list.</p>
+
+  <div class="setup" id="setup" hidden>
+    <strong>Setup needed.</strong> Open <code>index.html</code> and paste your Supabase Project URL and key at the top of the script (the two lines that say PASTE).
+  </div>
+
+  <div id="addWrap"><button class="btn block" id="openAdd" type="button">+ Add a request</button></div>
+  <div class="composer" id="composer" hidden>
+    <textarea id="desc" maxlength="500" placeholder="Describe the request…" aria-label="Request description"></textarea>
+    <div class="row">
+      <button class="btn ghost" id="cancel" type="button">Cancel</button>
+      <button class="btn" id="save" type="button">Add</button>
+    </div>
+    <p class="err" id="addErr" hidden></p>
+  </div>
+
+  <div class="bar">
+    <div class="tabs" id="tabs">
+      <button class="tab" data-f="all" aria-pressed="true" type="button">All</button>
+      <button class="tab" data-f="open" aria-pressed="false" type="button">To do</button>
+      <button class="tab" data-f="done" aria-pressed="false" type="button">Done</button>
+    </div>
+    <select id="sort" aria-label="Sort by date">
+      <option value="new">Newest first</option>
+      <option value="old">Oldest first</option>
+    </select>
+  </div>
+
+  <div class="datebar"><label for="day">Requests made on:</label><input type="date" id="day"><button class="link" id="clearDay" type="button" hidden>Show all dates</button></div>
+
+  <div id="status" class="note">Loading…</div>
+  <div class="list" id="list"></div>
+</main>
+
+<script>
+(function(){
+  // ===== PASTE YOUR TWO VALUES HERE (from Supabase → Project Settings → API) =====
+  var SUPABASE_URL = 'https://nugigypbeqyfmqeooriz.supabase.co';
+  var SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im51Z2lneXBiZXF5Zm1xZW9vcml6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY0NDcxNTgsImV4cCI6MjExMjAyMzE1OH0.CHrFhS9u5GplPTwZBkSQ_JIZrhAhazUSyG9NlnUc754';
+  // ================================================================================
+
+  var configured = SUPABASE_URL.indexOf('https://') === 0 && SUPABASE_KEY.indexOf('PASTE') !== 0;
+  var items = [], filter = 'all', sort = 'new', day = '', loaded = false, confirmId = null;
+  var busy = {}, pending = 0;
+  var $ = function(id){ return document.getElementById(id); };
+  var listEl = $('list'), statusEl = $('status');
+
+  function fmt(ms){
+    try { return new Date(ms).toLocaleString([], {dateStyle:'medium', timeStyle:'short'}); }
+    catch(e){ return new Date(ms).toLocaleString(); }
+  }
+  function dayKey(ms){
+    var d = new Date(ms), p = function(n){ return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+  function setStatus(msg){
+    if(msg){ statusEl.textContent = msg; statusEl.hidden = false; } else { statusEl.hidden = true; }
+  }
+
+  async function api(method, query, body){
+    var headers = {'apikey': SUPABASE_KEY, 'Content-Type': 'application/json', 'Prefer': 'return=representation'};
+    if(SUPABASE_KEY.indexOf('eyJ') === 0) headers['Authorization'] = 'Bearer ' + SUPABASE_KEY;
+    var res = await fetch(SUPABASE_URL.replace(/\/+$/, '') + '/rest/v1/requests' + query, {
+      method: method, headers: headers, body: body ? JSON.stringify(body) : undefined
+    });
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+    return res.status === 204 ? null : res.json();
+  }
+
+  async function load(){
+    if(!configured || pending > 0) return;
+    try {
+      var rows = await api('GET', '?select=*&order=created_at.desc&limit=1000');
+      if(pending > 0) return;
+      items = rows.map(function(r){
+        return {id: r.id, text: String(r.text || ''), done: !!r.done,
+                createdAt: Date.parse(r.created_at) || 0,
+                doneAt: r.done_at ? Date.parse(r.done_at) : 0};
+      });
+      loaded = true; render();
+    } catch(e){
+      if(!loaded) setStatus('Could not load the list. Check your Supabase URL, key and setup.');
+    }
+  }
+
+  function render(){
+    listEl.textContent = '';
+    if(!loaded) return;
+    var base = day ? items.filter(function(i){ return dayKey(i.createdAt) === day; }) : items;
+    var shown = base.filter(function(i){
+      return filter === 'all' || (filter === 'done' ? i.done : !i.done);
+    });
+    shown.sort(function(a,b){ return sort === 'new' ? b.createdAt - a.createdAt : a.createdAt - b.createdAt; });
+
+    var open = base.filter(function(i){ return !i.done; }).length;
+    $('tabs').children[0].textContent = 'All (' + base.length + ')';
+    $('tabs').children[1].textContent = 'To do (' + open + ')';
+    $('tabs').children[2].textContent = 'Done (' + (base.length - open) + ')';
+
+    if(!shown.length){
+      setStatus(day && !base.length ? 'No requests were made on that date.' : base.length ? 'Nothing here.' : 'No requests yet. Add the first one!');
+      return;
+    }
+    setStatus('');
+    shown.forEach(function(it){ listEl.appendChild(card(it)); });
+  }
+
+  function card(it){
+    var el = document.createElement('div');
+    el.className = 'item' + (it.done ? ' done' : '');
+
+    var chk = document.createElement('button');
+    chk.type = 'button'; chk.className = 'chk';
+    chk.setAttribute('aria-label', it.done ? 'Mark as not done' : 'Mark as done');
+    chk.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>';
+    chk.addEventListener('click', function(){ toggle(it); });
+
+    var body = document.createElement('div'); body.className = 'body';
+    var p = document.createElement('p'); p.className = 'txt'; p.textContent = it.text;
+    var meta = document.createElement('div'); meta.className = 'meta';
+    var d = document.createElement('span'); d.textContent = fmt(it.createdAt);
+    meta.appendChild(d);
+    if(it.done && it.doneAt){
+      var dd = document.createElement('span'); dd.textContent = '· Done ' + fmt(it.doneAt);
+      meta.appendChild(dd);
+    }
+    if(confirmId === it.id){
+      var q = document.createElement('span'); q.textContent = 'Delete this?';
+      var y = document.createElement('button'); y.type='button'; y.className='link danger'; y.textContent='Yes';
+      y.addEventListener('click', function(){ remove(it); });
+      var n = document.createElement('button'); n.type='button'; n.className='link'; n.textContent='No';
+      n.addEventListener('click', function(){ confirmId = null; render(); });
+      meta.appendChild(q); meta.appendChild(y); meta.appendChild(n);
+    } else {
+      var del = document.createElement('button'); del.type='button'; del.className='link'; del.textContent='Delete';
+      del.addEventListener('click', function(){ confirmId = it.id; render(); });
+      meta.appendChild(del);
+    }
+    body.appendChild(p); body.appendChild(meta);
+    el.appendChild(chk); el.appendChild(body);
+    return el;
+  }
+
+  async function toggle(it){
+    if(busy[it.id]) return;
+    busy[it.id] = true; pending++;
+    var nowDone = !it.done;
+    try {
+      await api('PATCH', '?id=eq.' + encodeURIComponent(it.id), {done: nowDone, done_at: nowDone ? new Date().toISOString() : null});
+      it.done = nowDone; it.doneAt = nowDone ? Date.now() : 0; render();
+    } catch(e){ setStatus('Could not save that change. Please try again.'); }
+    busy[it.id] = false; pending--; load();
+  }
+  async function remove(it){
+    if(busy[it.id]) return;
+    busy[it.id] = true; pending++; confirmId = null;
+    try {
+      await api('DELETE', '?id=eq.' + encodeURIComponent(it.id));
+      items = items.filter(function(x){ return x.id !== it.id; }); render();
+    } catch(e){ setStatus('Could not delete. Please try again.'); }
+    busy[it.id] = false; pending--; load();
+  }
+
+  // composer
+  var composer = $('composer'), desc = $('desc'), saving = false;
+  function showErr(m){ var e = $('addErr'); e.textContent = m || ''; e.hidden = !m; }
+  $('openAdd').addEventListener('click', function(){
+    composer.hidden = false; $('addWrap').hidden = true; desc.focus();
+  });
+  function closeComposer(){
+    composer.hidden = true; $('addWrap').hidden = false; desc.value = ''; showErr('');
+  }
+  $('cancel').addEventListener('click', closeComposer);
+  async function submit(){
+    if(saving) return;
+    var text = desc.value.trim();
+    if(!text){ showErr('Please write a description first.'); return; }
+    saving = true; pending++; $('save').disabled = true; showErr('');
+    try {
+      var rows = await api('POST', '', {text: text});
+      var r = rows && rows[0];
+      if(r){
+        items.push({id: r.id, text: String(r.text), done: false, createdAt: Date.parse(r.created_at) || Date.now(), doneAt: 0});
+        loaded = true; render();
+      }
+      closeComposer();
+    } catch(e){
+      showErr('Could not save. Please try again.');
+    }
+    saving = false; pending--; $('save').disabled = false; load();
+  }
+  $('save').addEventListener('click', submit);
+  desc.addEventListener('keydown', function(e){
+    if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); submit(); }
+  });
+
+  // filters / sort / date
+  $('tabs').addEventListener('click', function(e){
+    var b = e.target.closest('.tab'); if(!b) return;
+    filter = b.getAttribute('data-f');
+    Array.prototype.forEach.call($('tabs').children, function(t){
+      t.setAttribute('aria-pressed', t === b ? 'true' : 'false');
+    });
+    render();
+  });
+  $('sort').addEventListener('change', function(e){ sort = e.target.value; render(); });
+  $('day').addEventListener('change', function(e){
+    day = e.target.value || ''; $('clearDay').hidden = !day; render();
+  });
+  $('clearDay').addEventListener('click', function(){
+    day = ''; $('day').value = ''; $('clearDay').hidden = true; render();
+  });
+
+  // start
+  if(!configured){
+    $('setup').hidden = false; $('addWrap').hidden = true; setStatus('');
+    return;
+  }
+  load();
+  setInterval(function(){ if(!document.hidden) load(); }, 5000);
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) load(); });
+})();
+</script>
+</body>
+</html>

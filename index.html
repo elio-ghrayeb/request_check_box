@@ -65,6 +65,12 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
 .remember input{width:20px;height:20px;margin:0}
 .who{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:-8px 0 14px;font-size:14px;color:var(--muted)}
 .by{color:var(--text)}
+.search{position:relative;margin:18px 0 0}
+.search input{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px 44px 12px 14px;background:var(--card);font-size:16px}
+.search input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.search input[type=search]{-webkit-appearance:none;appearance:none}
+.search input[type=search]::-webkit-search-cancel-button,.search input[type=search]::-webkit-search-decoration,.search input[type=search]::-webkit-search-results-button{-webkit-appearance:none;appearance:none;display:none}
+.search .x{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:22px;line-height:1;cursor:pointer}
 @media (max-width:600px){
   main{padding:16px 12px 48px}
   h1{font-size:24px}
@@ -113,6 +119,11 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
     <p class="err" id="addErr" hidden></p>
   </div>
 
+  <div class="search">
+    <input type="search" id="search" placeholder="Search requests…" aria-label="Search requests" autocomplete="off" enterkeyhint="search">
+    <button class="x" id="clearSearch" type="button" aria-label="Clear search" hidden>×</button>
+  </div>
+
   <div class="bar">
     <div class="tabs" id="tabs">
       <button class="tab" data-f="all" aria-pressed="true" type="button">All</button>
@@ -140,7 +151,7 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
   // ================================================================================
 
   var configured = SUPABASE_URL.indexOf('https://') === 0 && SUPABASE_KEY.indexOf('PASTE') !== 0;
-  var user = '', items = [], filter = 'all', sort = 'new', day = '', loaded = false, confirmId = null;
+  var search = '', user = '', items = [], filter = 'all', sort = 'new', day = '', loaded = false, confirmId = null;
   var busy = {}, pending = 0;
   var $ = function(id){ return document.getElementById(id); };
   var listEl = $('list'), statusEl = $('status');
@@ -187,6 +198,16 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
     listEl.textContent = '';
     if(!loaded) return;
     var base = day ? items.filter(function(i){ return dayKey(i.createdAt) === day; }) : items;
+    if(search){
+      var terms = search.toLowerCase().split(/\s+/).filter(Boolean);
+      base = base.filter(function(i){
+        var t = i.text.toLowerCase(), c = t.replace(/[\s\-+().]/g, '');
+        return terms.every(function(w){
+          var wc = w.replace(/[\s\-+().]/g, '');
+          return t.indexOf(w) !== -1 || (wc && c.indexOf(wc) !== -1);
+        });
+      });
+    }
     var shown = base.filter(function(i){
       return filter === 'all' || (filter === 'done' ? i.done : !i.done);
     });
@@ -198,7 +219,7 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
     $('tabs').children[2].textContent = 'Done (' + (base.length - open) + ')';
 
     if(!shown.length){
-      setStatus(day && !base.length ? 'No requests were made on that date.' : base.length ? 'Nothing here.' : 'No requests yet. Add the first one!');
+      setStatus(search && !base.length ? 'No requests match your search.' : day && !base.length ? 'No requests were made on that date.' : base.length ? 'Nothing here.' : 'No requests yet. Add the first one!');
       return;
     }
     setStatus('');
@@ -306,6 +327,12 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
       t.setAttribute('aria-pressed', t === b ? 'true' : 'false');
     });
     render();
+  });
+  $('search').addEventListener('input', function(e){
+    search = e.target.value.trim(); $('clearSearch').hidden = !e.target.value; render();
+  });
+  $('clearSearch').addEventListener('click', function(){
+    search = ''; $('search').value = ''; $('clearSearch').hidden = true; $('search').focus(); render();
   });
   $('sort').addEventListener('change', function(e){ sort = e.target.value; render(); });
   $('day').addEventListener('change', function(e){

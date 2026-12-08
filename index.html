@@ -151,7 +151,7 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
   // ================================================================================
 
   var configured = SUPABASE_URL.indexOf('https://') === 0 && SUPABASE_KEY.indexOf('PASTE') !== 0;
-  var search = '', user = '', items = [], filter = 'all', sort = 'new', day = '', loaded = false, confirmId = null;
+  var editId = null, editDraft = '', search = '', user = '', items = [], filter = 'all', sort = 'new', day = '', loaded = false, confirmId = null;
   var busy = {}, pending = 0;
   var $ = function(id){ return document.getElementById(id); };
   var listEl = $('list'), statusEl = $('status');
@@ -188,7 +188,7 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
                 createdAt: Date.parse(r.created_at) || 0,
                 doneAt: r.done_at ? Date.parse(r.done_at) : 0};
       });
-      loaded = true; render();
+      loaded = true; if(!editId) render();
     } catch(e){
       if(!loaded) setStatus('Could not load the list. Check your Supabase URL, key and setup.');
     }
@@ -236,6 +236,28 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
     chk.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>';
     chk.addEventListener('click', function(){ toggle(it); });
 
+    if(editId === it.id){
+      var box = document.createElement('div'); box.className = 'body';
+      var ta = document.createElement('textarea');
+      ta.maxLength = 500; ta.value = editDraft; ta.setAttribute('aria-label', 'Edit request');
+      ta.addEventListener('input', function(){ editDraft = ta.value; });
+      var row = document.createElement('div'); row.className = 'row';
+      var cb = document.createElement('button'); cb.type = 'button'; cb.className = 'btn ghost'; cb.textContent = 'Cancel';
+      var sb = document.createElement('button'); sb.type = 'button'; sb.className = 'btn'; sb.textContent = 'Save';
+      var er = document.createElement('p'); er.className = 'err'; er.hidden = true;
+      cb.addEventListener('click', function(){ editId = null; render(); });
+      sb.addEventListener('click', function(){ saveEdit(it, sb, er); });
+      ta.addEventListener('keydown', function(e){
+        if(e.key === 'Escape'){ editId = null; render(); }
+        else if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); saveEdit(it, sb, er); }
+      });
+      row.appendChild(cb); row.appendChild(sb);
+      box.appendChild(ta); box.appendChild(row); box.appendChild(er);
+      el.appendChild(chk); el.appendChild(box);
+      setTimeout(function(){ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 0);
+      return el;
+    }
+
     var body = document.createElement('div'); body.className = 'body';
     var p = document.createElement('p'); p.className = 'txt'; p.textContent = it.text;
     var meta = document.createElement('div'); meta.className = 'meta';
@@ -257,6 +279,9 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
       n.addEventListener('click', function(){ confirmId = null; render(); });
       meta.appendChild(q); meta.appendChild(y); meta.appendChild(n);
     } else {
+      var ed = document.createElement('button'); ed.type='button'; ed.className='link'; ed.textContent='Edit';
+      ed.addEventListener('click', function(){ editId = it.id; editDraft = it.text; confirmId = null; render(); });
+      meta.appendChild(ed);
       var del = document.createElement('button'); del.type='button'; del.className='link'; del.textContent='Delete';
       del.addEventListener('click', function(){ confirmId = it.id; render(); });
       meta.appendChild(del);
@@ -274,6 +299,21 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
       await api('PATCH', '?id=eq.' + encodeURIComponent(it.id), {done: nowDone, done_at: nowDone ? new Date().toISOString() : null});
       it.done = nowDone; it.doneAt = nowDone ? Date.now() : 0; render();
     } catch(e){ setStatus('Could not save that change. Please try again.'); }
+    busy[it.id] = false; pending--; load();
+  }
+  async function saveEdit(it, saveBtn, errEl){
+    if(busy[it.id]) return;
+    var text = editDraft.trim();
+    if(!text){ errEl.textContent = 'The description can not be empty.'; errEl.hidden = false; return; }
+    if(text === it.text){ editId = null; render(); return; }
+    busy[it.id] = true; pending++; saveBtn.disabled = true; errEl.hidden = true;
+    var ok = false;
+    try {
+      await api('PATCH', '?id=eq.' + encodeURIComponent(it.id), {text: text});
+      it.text = text; editId = null; ok = true; render();
+    } catch(e){
+      errEl.textContent = 'Could not save. Please try again.'; errEl.hidden = false; saveBtn.disabled = false;
+    }
     busy[it.id] = false; pending--; load();
   }
   async function remove(it){

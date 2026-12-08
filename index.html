@@ -65,6 +65,13 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
 .remember input{width:20px;height:20px;margin:0}
 .who{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:-8px 0 14px;font-size:14px;color:var(--muted)}
 .by{color:var(--text)}
+.thumb{display:block;margin-top:10px}
+.thumb img{display:block;max-width:100%;max-height:280px;border-radius:10px;border:1px solid var(--line);object-fit:contain;background:var(--bg)}
+.file{display:inline-flex;margin-top:10px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;color:var(--text);text-decoration:none;font-size:14px;max-width:100%;overflow-wrap:anywhere}
+.attach{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:14px}
+.attach .btn{padding:8px 12px;font-size:14px}
+.attach .fname{color:var(--muted);overflow-wrap:anywhere;min-width:0;flex:1}
+.attach .fname.err{color:var(--danger)}
 .search{position:relative;margin:18px 0 0}
 .search input{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px 44px 12px 14px;background:var(--card);font-size:16px}
 .search input:focus{outline:2px solid var(--accent);outline-offset:1px}
@@ -151,7 +158,7 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
   // ================================================================================
 
   var configured = SUPABASE_URL.indexOf('https://') === 0 && SUPABASE_KEY.indexOf('PASTE') !== 0;
-  var editId = null, editDraft = '', search = '', user = '', items = [], filter = 'all', sort = 'new', day = '', loaded = false, confirmId = null;
+  var MAX_FILE = 10 * 1024 * 1024, editId = null, editDraft = '', search = '', user = '', items = [], filter = 'all', sort = 'new', day = '', loaded = false, confirmId = null;
   var busy = {}, pending = 0;
   var $ = function(id){ return document.getElementById(id); };
   var listEl = $('list'), statusEl = $('status');
@@ -166,6 +173,59 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
   }
   function setStatus(msg){
     if(msg){ statusEl.textContent = msg; statusEl.hidden = false; } else { statusEl.hidden = true; }
+  }
+
+  function authHeaders(){
+    var h = {'apikey': SUPABASE_KEY};
+    if(SUPABASE_KEY.indexOf('eyJ') === 0) h['Authorization'] = 'Bearer ' + SUPABASE_KEY;
+    return h;
+  }
+  function storageBase(){ return SUPABASE_URL.replace(/\/+$/, '') + '/storage/v1/object/'; }
+  function fileUrl(path){
+    return storageBase() + 'public/requests-files/' + path.split('/').map(encodeURIComponent).join('/');
+  }
+  async function uploadFile(file){
+    var ext = (file.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
+    var id = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
+    var path = 'u/' + id + (ext && ext !== file.name.toLowerCase() ? '.' + ext : '');
+    var h = authHeaders();
+    h['Content-Type'] = file.type || 'application/octet-stream';
+    h['x-upsert'] = 'false';
+    var res = await fetch(storageBase() + 'requests-files/' + path, {method: 'POST', headers: h, body: file});
+    if(!res.ok) throw new Error('upload ' + res.status);
+    return {path: path, name: file.name.slice(0, 120), type: file.type || ''};
+  }
+  function deleteFile(path){
+    try { fetch(storageBase() + 'requests-files/' + path, {method: 'DELETE', headers: authHeaders()}).catch(function(){}); } catch(e){}
+  }
+  function buildAttach(existing){
+    var file = null, removed = false;
+    var wrap = document.createElement('div'); wrap.className = 'attach';
+    var input = document.createElement('input'); input.type = 'file'; input.hidden = true;
+    input.accept = 'image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt';
+    var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn ghost';
+    var info = document.createElement('span'); info.className = 'fname';
+    var clr = document.createElement('button'); clr.type = 'button'; clr.className = 'link'; clr.textContent = 'Remove';
+    function paint(msg){
+      var label = file ? file.name : (existing && !removed ? existing.name : '');
+      info.className = 'fname' + (msg ? ' err' : '');
+      info.textContent = msg || label; info.hidden = !(msg || label);
+      clr.hidden = !label;
+      btn.textContent = label ? 'Change file' : '📎 Attach file or picture';
+    }
+    btn.addEventListener('click', function(){ input.click(); });
+    input.addEventListener('change', function(){
+      var f = input.files && input.files[0]; input.value = '';
+      if(!f) return;
+      if(f.size > MAX_FILE){ paint('That file is bigger than 10 MB.'); return; }
+      file = f; removed = false; paint();
+    });
+    clr.addEventListener('click', function(){ file = null; if(existing) removed = true; paint(); });
+    wrap.appendChild(btn); wrap.appendChild(info); wrap.appendChild(clr); wrap.appendChild(input);
+    paint();
+    return {el: wrap,
+            get: function(){ return {file: file, removed: removed}; },
+            reset: function(){ file = null; removed = false; paint(); }};
   }
 
   async function api(method, query, body){
@@ -184,7 +244,7 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
       var rows = await api('GET', '?select=*&order=created_at.desc&limit=1000');
       if(pending > 0) return;
       items = rows.map(function(r){
-        return {id: r.id, text: String(r.text || ''), author: String(r.author || ''), done: !!r.done,
+        return {id: r.id, text: String(r.text || ''), author: String(r.author || ''), attachmentPath: String(r.attachment_path || ''), attachmentName: String(r.attachment_name || ''), attachmentType: String(r.attachment_type || ''), done: !!r.done,
                 createdAt: Date.parse(r.created_at) || 0,
                 doneAt: r.done_at ? Date.parse(r.done_at) : 0};
       });
@@ -201,7 +261,7 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
     if(search){
       var terms = search.toLowerCase().split(/\s+/).filter(Boolean);
       base = base.filter(function(i){
-        var t = i.text.toLowerCase(), c = t.replace(/[\s\-+().]/g, '');
+        var t = (i.text + ' ' + i.attachmentName).toLowerCase(), c = t.replace(/[\s\-+().]/g, '');
         return terms.every(function(w){
           var wc = w.replace(/[\s\-+().]/g, '');
           return t.indexOf(w) !== -1 || (wc && c.indexOf(wc) !== -1);
@@ -246,13 +306,14 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
       var sb = document.createElement('button'); sb.type = 'button'; sb.className = 'btn'; sb.textContent = 'Save';
       var er = document.createElement('p'); er.className = 'err'; er.hidden = true;
       cb.addEventListener('click', function(){ editId = null; render(); });
-      sb.addEventListener('click', function(){ saveEdit(it, sb, er); });
+      sb.addEventListener('click', function(){ saveEdit(it, sb, er, ea); });
       ta.addEventListener('keydown', function(e){
         if(e.key === 'Escape'){ editId = null; render(); }
-        else if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); saveEdit(it, sb, er); }
+        else if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); saveEdit(it, sb, er, ea); }
       });
       row.appendChild(cb); row.appendChild(sb);
-      box.appendChild(ta); box.appendChild(row); box.appendChild(er);
+      var ea = buildAttach(it.attachmentPath ? {name: it.attachmentName || 'File'} : null);
+      box.appendChild(ta); box.appendChild(ea.el); box.appendChild(row); box.appendChild(er);
       el.appendChild(chk); el.appendChild(box);
       setTimeout(function(){ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 0);
       return el;
@@ -286,7 +347,20 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
       del.addEventListener('click', function(){ confirmId = it.id; render(); });
       meta.appendChild(del);
     }
-    body.appendChild(p); body.appendChild(meta);
+    body.appendChild(p);
+    if(it.attachmentPath){
+      var url = fileUrl(it.attachmentPath);
+      var a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      if(it.attachmentType.indexOf('image/') === 0){
+        a.className = 'thumb';
+        var im = document.createElement('img'); im.src = url; im.loading = 'lazy'; im.alt = it.attachmentName || 'Attached picture';
+        a.appendChild(im);
+      } else {
+        a.className = 'file'; a.textContent = '📎 ' + (it.attachmentName || 'File');
+      }
+      body.appendChild(a);
+    }
+    body.appendChild(meta);
     el.appendChild(chk); el.appendChild(body);
     return el;
   }
@@ -301,18 +375,32 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
     } catch(e){ setStatus('Could not save that change. Please try again.'); }
     busy[it.id] = false; pending--; load();
   }
-  async function saveEdit(it, saveBtn, errEl){
+  async function saveEdit(it, saveBtn, errEl, ea){
     if(busy[it.id]) return;
     var text = editDraft.trim();
     if(!text){ errEl.textContent = 'The description can not be empty.'; errEl.hidden = false; return; }
-    if(text === it.text){ editId = null; render(); return; }
-    busy[it.id] = true; pending++; saveBtn.disabled = true; errEl.hidden = true;
-    var ok = false;
+    var att = ea.get();
+    if(text === it.text && !att.file && !att.removed){ editId = null; render(); return; }
+    busy[it.id] = true; pending++; saveBtn.disabled = true; saveBtn.textContent = 'Saving…'; errEl.hidden = true;
+    var meta = null, oldPath = it.attachmentPath;
     try {
-      await api('PATCH', '?id=eq.' + encodeURIComponent(it.id), {text: text});
-      it.text = text; editId = null; ok = true; render();
+      var patch = {text: text};
+      if(att.file){
+        meta = await uploadFile(att.file);
+        patch.attachment_path = meta.path; patch.attachment_name = meta.name; patch.attachment_type = meta.type;
+      } else if(att.removed){
+        patch.attachment_path = null; patch.attachment_name = null; patch.attachment_type = null;
+      }
+      await api('PATCH', '?id=eq.' + encodeURIComponent(it.id), patch);
+      it.text = text;
+      if(meta){ it.attachmentPath = meta.path; it.attachmentName = meta.name; it.attachmentType = meta.type; }
+      else if(att.removed){ it.attachmentPath = ''; it.attachmentName = ''; it.attachmentType = ''; }
+      if((meta || att.removed) && oldPath) deleteFile(oldPath);
+      editId = null; render();
     } catch(e){
-      errEl.textContent = 'Could not save. Please try again.'; errEl.hidden = false; saveBtn.disabled = false;
+      if(meta) deleteFile(meta.path);
+      errEl.textContent = 'Could not save. Please try again (files must be under 10 MB).';
+      errEl.hidden = false; saveBtn.disabled = false; saveBtn.textContent = 'Save';
     }
     busy[it.id] = false; pending--; load();
   }
@@ -321,6 +409,7 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
     busy[it.id] = true; pending++; confirmId = null;
     try {
       await api('DELETE', '?id=eq.' + encodeURIComponent(it.id));
+      if(it.attachmentPath) deleteFile(it.attachmentPath);
       items = items.filter(function(x){ return x.id !== it.id; }); render();
     } catch(e){ setStatus('Could not delete. Please try again.'); }
     busy[it.id] = false; pending--; load();
@@ -328,12 +417,14 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
 
   // composer
   var composer = $('composer'), desc = $('desc'), saving = false;
+  var composerAttach = buildAttach(null);
+  desc.insertAdjacentElement('afterend', composerAttach.el);
   function showErr(m){ var e = $('addErr'); e.textContent = m || ''; e.hidden = !m; }
   $('openAdd').addEventListener('click', function(){
     composer.hidden = false; $('addWrap').hidden = true; desc.focus();
   });
   function closeComposer(){
-    composer.hidden = true; $('addWrap').hidden = false; desc.value = ''; showErr('');
+    composer.hidden = true; $('addWrap').hidden = false; desc.value = ''; showErr(''); composerAttach.reset();
   }
   $('cancel').addEventListener('click', closeComposer);
   async function submit(){
@@ -341,18 +432,27 @@ input[type=date]{border:1px solid var(--line);background:var(--card);color:var(-
     var text = desc.value.trim();
     if(!text){ showErr('Please write a description first.'); return; }
     saving = true; pending++; $('save').disabled = true; showErr('');
+    var stage = '', meta = null, att = composerAttach.get();
     try {
-      var rows = await api('POST', '', {text: text, author: user});
+      var payload = {text: text, author: user};
+      if(att.file){
+        stage = 'upload'; $('save').textContent = 'Uploading…';
+        meta = await uploadFile(att.file);
+        payload.attachment_path = meta.path; payload.attachment_name = meta.name; payload.attachment_type = meta.type;
+      }
+      stage = 'save';
+      var rows = await api('POST', '', payload);
       var r = rows && rows[0];
       if(r){
-        items.push({id: r.id, text: String(r.text), author: String(r.author || user), done: false, createdAt: Date.parse(r.created_at) || Date.now(), doneAt: 0});
+        items.push({id: r.id, text: String(r.text), author: String(r.author || user), attachmentPath: String(r.attachment_path || ''), attachmentName: String(r.attachment_name || ''), attachmentType: String(r.attachment_type || ''), done: false, createdAt: Date.parse(r.created_at) || Date.now(), doneAt: 0});
         loaded = true; render();
       }
       closeComposer();
     } catch(e){
-      showErr('Could not save. Please try again.');
+      if(meta) deleteFile(meta.path);
+      showErr(stage === 'upload' ? 'Could not upload the file. Use a picture, PDF, Word, Excel or text file under 10 MB.' : 'Could not save. Please try again.');
     }
-    saving = false; pending--; $('save').disabled = false; load();
+    saving = false; pending--; $('save').disabled = false; $('save').textContent = 'Add'; load();
   }
   $('save').addEventListener('click', submit);
   desc.addEventListener('keydown', function(e){
